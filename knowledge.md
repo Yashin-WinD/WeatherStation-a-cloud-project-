@@ -3,7 +3,7 @@
 * **Môn học:** Điện toán đám mây (Cloud Computing) – Đợt 2, HK1 2026–2027
 * **Giảng viên hướng dẫn:** Huỳnh Xuân Phụng
 * **Nhóm thực hiện:** Nhóm Integration & IoT
-* **Tên đề tài:** Hệ thống trạm quan trắc thời tiết sử dụng ESP32 kết nối AWS IoT Core (Giai đoạn 1 của đề tài mở rộng:  *Mạng lưới trạm quan trắc môi trường khu vực* )
+* **Tên đề tài:** A Weather Station with a Real ESP32/Raspberry Pi Connected to AWS IoT Core *(Group: Integration & IoT)*
 * **Giai đoạn báo cáo:** Tuần 1 – Khảo sát công nghệ, thiết kế kiến trúc và thiết lập nền tảng
 
 ## 1. Mục tiêu Tuần 1
@@ -65,7 +65,7 @@ Hệ thống được thiết kế theo kiến trúc phi máy chủ ( **Serverle
   1. `AmazonRootCA1.pem`: Xác thực máy chủ đích đúng là AWS IoT Core.
   2. `device-certificate.pem.crt`: Chứng chỉ X.509 định danh duy nhất cho Thing `Esp32_WeatherStation`.
   3. `private.pem.key`: Khóa bí mật dùng để ký phiên kết nối mã hóa.
-* **Phân quyền tối thiểu (Least Privilege) với IoT Policy (`WeatherStation01Policy`):** Tài liệu JSON gắn liền với chứng chỉ X.509 cấp các quyền MQTT cần thiết (`iot:Connect`, `iot:Publish`, `iot:Subscribe`, `iot:Receive`) cho trạm quan trắc trên kênh `weather/station-01/telemetry`, ngăn chặn thiết bị truy cập trái phép sang các tài nguyên khác.
+* **Phân quyền tối thiểu (Least Privilege) với IoT Policy (`WeatherStationPolicy`):** Tài liệu JSON gắn liền với chứng chỉ X.509 cấp các quyền MQTT cần thiết (`iot:Connect`, `iot:Publish`, `iot:Subscribe`, `iot:Receive`) cho trạm quan trắc trên kênh `weather/station-01/telemetry`, ngăn chặn thiết bị truy cập trái phép sang các tài nguyên khác.
 
 ## 3. Thiết kế kiến trúc hệ thống
 

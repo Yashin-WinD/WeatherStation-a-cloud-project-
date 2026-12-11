@@ -1,0 +1,15 @@
+# AWS IoT Certificates & Private Keys
+certificate/
+*.pem
+*.key
+*.crt
+
+# PlatformIO / Build artifacts
+.pio/
+.vscode/
+
+# Environment & OS files
+.env
+.DS_Store
+Thumbs.db
+__pycache__/

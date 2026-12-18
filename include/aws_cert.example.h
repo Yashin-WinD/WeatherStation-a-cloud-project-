@@ -1,24 +1,23 @@
 #ifndef AWS_CERT_H
 #define AWS_CERT_H
+#include <Arduino.h>
 
-// Amazon Root CA 1
 static const char AWS_ROOT_CA[] PROGMEM = R"EOF(
 -----BEGIN CERTIFICATE-----
-AMAZON_ROOT_CA_1
+PASTE_AMAZON_ROOT_CA_1_HERE
 -----END CERTIFICATE-----
 )EOF";
 
-// Device Certificate
 static const char AWS_DEVICE_CERT[] PROGMEM = R"EOF(
 -----BEGIN CERTIFICATE-----
-DEVICE_CERTIFICATEY
+PASTE_DEVICE_CERTIFICATE_HERE
 -----END CERTIFICATE-----
 )EOF";
 
-// Private Key
 static const char AWS_PRIVATE_KEY[] PROGMEM = R"EOF(
 -----BEGIN RSA PRIVATE KEY-----
-PRIVATE_KEY
+PASTE_PRIVATE_KEY_HERE
 -----END RSA PRIVATE KEY-----
 )EOF";
+
 #endif

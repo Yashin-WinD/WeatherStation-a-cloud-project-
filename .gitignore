@@ -3,3 +3,13 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+# Secrets
+include/aws_cert.h
+src/aws_cert.h
+*.pem
+*.key
+*.crt
+
+# PlatformIO
+.pio/
+.vscode/

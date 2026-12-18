@@ -1,4 +1,3 @@
-
 #include <Arduino.h>
 #include <Wire.h>
 #include <WiFi.h>
@@ -11,227 +10,181 @@
 #include "aws_config.h"
 #include "aws_cert.h"
 
-// Chan cam bien
 #define DHT_PIN 15
 #define BMP_SDA 21
 #define BMP_SCL 22
 
-// Khoi tao cam bien
 DHTesp dhtSensor;
 Adafruit_BMP085 bmp;
+bool bmpOk = false;
 
-// Ket noi TLS va MQTT
 WiFiClientSecure net;
 PubSubClient mqtt(net);
 
-// Bien luu thoi gian gui
 unsigned long lastPublish = 0;
-const unsigned long publishInterval = 5000;
+const unsigned long publishInterval = 10000;  // 10 giay
+int sentCount = 0;
 
-// Dong bo thoi gian NTP
-void syncTime() {
-    configTime(0, 0, "pool.ntp.org", "time.google.com");
-
-    Serial.print("Dang dong bo thoi gian");
-
-    time_t now = time(nullptr);
-
-    int attempts = 0;
-
-    while (now < 1700000000 && attempts < 30) {
-        delay(1000);
-        Serial.print(".");
-        now = time(nullptr);
-        attempts++;
-    }
-
+// ---------- Callback: nhan lai tin tu chinh topic (test Subscribe/Receive) ----------
+void onMessage(char* topic, byte* payload, unsigned int len) {
+    Serial.print("[RECV] ");
+    Serial.print(topic);
+    Serial.print(" -> ");
+    for (unsigned int i = 0; i < len; i++) Serial.print((char)payload[i]);
     Serial.println();
-
-    if (now < 1700000000) {
-        Serial.println("Khong dong bo duoc thoi gian!");
-    } else {
-        Serial.println("Dong bo thoi gian thanh cong!");
-    }
 }
 
-// Ket noi WiFi
-void connectWiFi() {
-    Serial.println("Dang ket noi WiFi...");
+// ---------- NTP ----------
+void syncTime() {
+    configTime(0, 0, "pool.ntp.org", "time.google.com");
+    Serial.print("Dong bo NTP");
+    int tries = 0;
+    while (time(nullptr) < 1700000000 && tries < 30) {
+        delay(1000);
+        Serial.print(".");
+        tries++;
+    }
+    Serial.println();
+    Serial.println(time(nullptr) < 1700000000 ? "NTP THAT BAI!" : "NTP OK");
+}
 
+// ---------- WiFi ----------
+void connectWiFi() {
+    Serial.print("Ket noi WiFi");
     WiFi.mode(WIFI_STA);
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-
     while (WiFi.status() != WL_CONNECTED) {
         delay(500);
         Serial.print(".");
     }
-
     Serial.println();
-    Serial.println("WiFi connected!");
-    Serial.print("IP: ");
+    Serial.print("WiFi OK, IP: ");
     Serial.println(WiFi.localIP());
 }
 
-// Cau hinh TLS
-void setupTLS() {
-    net.setCACert(AWS_ROOT_CA);
-    net.setCertificate(AWS_DEVICE_CERT);
-    net.setPrivateKey(AWS_PRIVATE_KEY);
-
-    Serial.println("Da cau hinh TLS Certificate!");
-}
-
-// Ket noi AWS IoT Core
+// ---------- MQTT ----------
 void connectMQTT() {
     while (!mqtt.connected()) {
-        Serial.println("Dang ket noi AWS IoT Core...");
-
+        Serial.println("Ket noi AWS IoT Core...");
         if (mqtt.connect(MQTT_CLIENT_ID)) {
-            Serial.println("MQTT connected!");
+            Serial.println("MQTT OK");
+            if (mqtt.subscribe(MQTT_TOPIC)) {
+                Serial.print("Da subscribe: ");
+                Serial.println(MQTT_TOPIC);
+            }
         } else {
-            Serial.print("MQTT connection failed, state = ");
+            Serial.print("MQTT loi, state = ");
             Serial.println(mqtt.state());
-
+            // -2: khong toi duoc endpoint | 5: khong co quyen (policy/cert)
             delay(3000);
         }
     }
 }
 
-// Tao timestamp UTC
-String getTimestamp() {
+// ---------- Gui 1 ban tin ----------
+bool publishPayload(float t, float h, float p, const char* tag) {
     time_t now = time(nullptr);
-    struct tm timeinfo;
-
     if (now < 1700000000) {
-        return "time_not_synced";
+        Serial.println("Chua co gio NTP, khong gui (time se sai).");
+        return false;
     }
 
-    gmtime_r(&now, &timeinfo);
+    String payload = "{";
+    payload += "\"device_id\":\"" DEVICE_ID "\",";
+    payload += "\"time\":" + String((unsigned long)now) + ",";   // SO, khong co dau nhay
+    payload += "\"temperature\":" + String(t, 2) + ",";
+    payload += "\"humidity\":" + String(h, 2) + ",";
+    payload += "\"pressure\":" + String(p, 2);
+    payload += "}";
 
-    char buffer[30];
+    Serial.println("--------------------------------");
+    Serial.print("[");
+    Serial.print(tag);
+    Serial.println("] Gui:");
+    Serial.println(payload);
 
-    strftime(
-        buffer,
-        sizeof(buffer),
-        "%Y-%m-%dT%H:%M:%SZ",
-        &timeinfo
-    );
-
-    return String(buffer);
+    bool ok = mqtt.publish(MQTT_TOPIC, payload.c_str());
+    Serial.println(ok ? ">> Publish OK" : ">> Publish THAT BAI");
+    if (ok) sentCount++;
+    return ok;
 }
 
-// Doc cam bien va gui du lieu len AWS
-void publishSensorData() {
+// ---------- Doc cam bien that ----------
+float readPressure() {
+    return bmpOk ? bmp.readPressure() / 100.0 : 1008.6;  // hPa, gia neu khong co BMP180
+}
 
-    TempAndHumidity dhtData =
-        dhtSensor.getTempAndHumidity();
-
+void publishReal() {
+    TempAndHumidity d = dhtSensor.getTempAndHumidity();
     if (dhtSensor.getStatus() != 0) {
         Serial.println("Loi doc DHT22!");
         return;
     }
+    publishPayload(d.temperature, d.humidity, readPressure(), "REAL");
+}
 
-    float temperature = dhtData.temperature;
-    float humidity = dhtData.humidity;
+// ---------- Lenh test qua Serial ----------
+void printStatus() {
+    Serial.println("======== STATUS ========");
+    Serial.print("WiFi : "); Serial.println(WiFi.status() == WL_CONNECTED ? "OK" : "MAT KET NOI");
+    Serial.print("NTP  : "); Serial.println(time(nullptr) > 1700000000 ? "OK" : "CHUA DONG BO");
+    Serial.print("Epoch: "); Serial.println((unsigned long)time(nullptr));
+    Serial.print("MQTT : "); Serial.println(mqtt.connected() ? "OK" : "MAT KET NOI");
+    Serial.print("BMP  : "); Serial.println(bmpOk ? "OK" : "KHONG CO (dung gia tri gia)");
+    Serial.print("Da gui: "); Serial.println(sentCount);
+    Serial.println("Lenh: n=binh thuong | a=nhiet do cao | h=do am cao | b=ca hai | s=status");
+    Serial.println("========================");
+}
 
-    float pressureHpa =
-        bmp.readPressure() / 100.0;
-
-    float bmpTemperature =
-        bmp.readTemperature();
-
-    // Tao JSON
-    String payload = "{";
-
-    payload += "\"device_id\":\"ESP32_Station_01\",";
-    payload += "\"temperature\":";
-    payload += String(temperature, 2) + ",";
-    payload += "\"humidity\":";
-    payload += String(humidity, 2) + ",";
-    payload += "\"pressure\":";
-    payload += String(pressureHpa, 2) + ",";
-    payload += "\"bmp_temperature\":";
-    payload += String(bmpTemperature, 2) + ",";
-    payload += "\"timestamp\":\"";
-    payload += getTimestamp();
-    payload += "\"";
-
-    payload += "}";
-
-    Serial.println("--------------------------------");
-    Serial.println("Du lieu cam bien:");
-    Serial.println(payload);
-
-    // Gui MQTT
-    bool success = mqtt.publish(
-        MQTT_TOPIC,
-        payload.c_str()
-    );
-
-    if (success) {
-        Serial.println("Gui du lieu len AWS thanh cong!");
-    } else {
-        Serial.println("Gui MQTT that bai!");
+void handleSerial() {
+    while (Serial.available()) {
+        char c = Serial.read();
+        switch (c) {
+            case 'n': publishPayload(28.5, 72.0, 1008.6, "TEST-NORMAL"); break;
+            case 'a': publishPayload(40.0, 60.0, 1008.6, "TEST-TEMP>38");  break;
+            case 'h': publishPayload(30.0, 90.0, 1008.6, "TEST-HUM>85");   break;
+            case 'b': publishPayload(41.0, 95.0, 1008.6, "TEST-BOTH");     break;
+            case 's': printStatus(); break;
+            default: break;
+        }
     }
 }
 
 void setup() {
-
     Serial.begin(115200);
+    delay(500);
 
-    // Khoi tao DHT22
     dhtSensor.setup(DHT_PIN, DHTesp::DHT22);
 
-    // Khoi tao BMP180
     Wire.begin(BMP_SDA, BMP_SCL);
+    bmpOk = bmp.begin();
+    Serial.println(bmpOk ? "BMP180 OK" : "Khong thay BMP180 -> dung ap suat gia");
 
-    if (!bmp.begin()) {
-        Serial.println("Khong tim thay BMP180!");
-        while (true) {
-            delay(1000);
-        }
-    }
-
-    Serial.println("BMP180 connected!");
-    Serial.println("DHT22 initialized!");
-
-    // Ket noi WiFi
     connectWiFi();
-
-    // Dong bo thoi gian truoc khi TLS
     syncTime();
 
-    // Cau hinh chung chi TLS
-    setupTLS();
+    net.setCACert(AWS_ROOT_CA);
+    net.setCertificate(AWS_DEVICE_CERT);
+    net.setPrivateKey(AWS_PRIVATE_KEY);
 
-    // Cau hinh MQTT
     mqtt.setServer(AWS_IOT_ENDPOINT, MQTT_PORT);
+    mqtt.setCallback(onMessage);
     mqtt.setBufferSize(1024);
     mqtt.setKeepAlive(60);
 
-    // Ket noi AWS
     connectMQTT();
+    printStatus();
 }
 
 void loop() {
-
-    // Kiem tra WiFi
-    if (WiFi.status() != WL_CONNECTED) {
-        connectWiFi();
-    }
-
-    // Duy tri ket noi MQTT
-    if (!mqtt.connected()) {
-        connectMQTT();
-    }
-
+    if (WiFi.status() != WL_CONNECTED) connectWiFi();
+    if (!mqtt.connected()) connectMQTT();
     mqtt.loop();
 
-    // Gui du lieu moi 5 giay
+    handleSerial();
+
     if (millis() - lastPublish >= publishInterval) {
-
         lastPublish = millis();
-
-        publishSensorData();
+        publishReal();
     }
 }

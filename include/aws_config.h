@@ -4,12 +4,14 @@
 #define WIFI_SSID "Wokwi-GUEST"
 #define WIFI_PASSWORD ""
 
-#define AWS_IOT_ENDPOINT "YOUR_ENDPOINT"
+#define AWS_IOT_ENDPOINT "ano23prthw5s9-ats.iot.us-east-1.amazonaws.com"
 
 #define MQTT_PORT 8883
 
 #define MQTT_CLIENT_ID "ESP32_Station_01"
 
-#define MQTT_TOPIC "weather/station01/data"
+#define MQTT_TOPIC "weather/station-01/telemetry"
+
+#define DEVICE_ID "weather-station-01"
 
 #endif

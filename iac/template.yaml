@@ -1,0 +1,349 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Weather Station IoT Serverless Infrastructure (AWS Academy Learner Lab - us-east-1).
+  Reproduces DynamoDB, S3 (Data Lake + Static Web), SNS, Lambda, HTTP API Gateway,
+  IoT Rules Engine, CloudWatch Log Retention, and CloudWatch Alarm using existing LabRole.
+
+Parameters:
+  StackPrefix:
+    Type: String
+    Default: weather-station-iac
+    Description: Prefix for resource names (keeps IaC demo separate from live resources)
+  LabRoleArn:
+    Type: String
+    Default: arn:aws:iam::961193603285:role/LabRole
+    Description: Existing AWS Academy Learner Lab IAM Role ARN
+  AlertEmail:
+    Type: String
+    Default: lebao2006dh@gmail.com
+    Description: Email address subscribed to SNS WeatherAlerts topic
+  TempThreshold:
+    Type: Number
+    Default: 38
+  HumidityThreshold:
+    Type: Number
+    Default: 85
+
+Resources:
+  # 1. Amazon DynamoDB (Hot Storage)
+  TelemetryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${StackPrefix}-telemetry'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: device_id
+          AttributeType: S
+        - AttributeName: time
+          AttributeType: N
+      KeySchema:
+        - AttributeName: device_id
+          KeyType: HASH
+        - AttributeName: time
+          KeyType: RANGE
+      Tags:
+        - Key: Project
+          Value: WeatherStation-IoT
+        - Key: Owner
+          Value: BaoAndDuong
+
+  # 2. Amazon S3 - Data Lake (Private + SSE-S3 + Lifecycle Rule)
+  DataLakeBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub '${StackPrefix}-datalake-${AWS::AccountId}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: ArchiveRawTelemetry
+            Status: Enabled
+            Prefix: raw/
+            Transitions:
+              - TransitionInDays: 30
+                StorageClass: GLACIER_IR
+            ExpirationInDays: 365
+      Tags:
+        - Key: Project
+          Value: WeatherStation-IoT
+        - Key: Owner
+          Value: BaoAndDuong
+
+  # 3. Amazon S3 - Static Website Dashboard
+  DashboardBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub '${StackPrefix}-dashboard-${AWS::AccountId}'
+      WebsiteConfiguration:
+        IndexDocument: index.html
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: false
+        BlockPublicPolicy: false
+        IgnorePublicAcls: false
+        RestrictPublicBuckets: false
+      Tags:
+        - Key: Project
+          Value: WeatherStation-IoT
+        - Key: Owner
+          Value: BaoAndDuong
+
+  DashboardBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DashboardBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: PublicReadGetObject
+            Effect: Allow
+            Principal: '*'
+            Action: s3:GetObject
+            Resource: !Sub '${DashboardBucket.Arn}/*'
+
+  # 4. Amazon SNS (Email Alerts)
+  AlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${StackPrefix}-alerts'
+      Tags:
+        - Key: Project
+          Value: WeatherStation-IoT
+        - Key: Owner
+          Value: BaoAndDuong
+
+  AlertsEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref AlertsTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  # 5. AWS Lambda Functions + CloudWatch Log Retention (7 days)
+  AlertHandlerFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${StackPrefix}-alert-handler'
+      Runtime: python3.12
+      Handler: index.lambda_handler
+      Role: !Ref LabRoleArn
+      Timeout: 10
+      Environment:
+        Variables:
+          SNS_TOPIC_ARN: !Ref AlertsTopic
+          TEMP_THRESHOLD: !Ref TempThreshold
+          HUMIDITY_THRESHOLD: !Ref HumidityThreshold
+      Tags:
+        - Key: Project
+          Value: WeatherStation-IoT
+        - Key: Owner
+          Value: BaoAndDuong
+      Code:
+        ZipFile: |
+          import json, os, boto3
+          sns = boto3.client("sns")
+          SNS_TOPIC_ARN = os.environ["SNS_TOPIC_ARN"]
+          TEMP_THRESHOLD = float(os.environ.get("TEMP_THRESHOLD", "38"))
+          HUMIDITY_THRESHOLD = float(os.environ.get("HUMIDITY_THRESHOLD", "85"))
+          def lambda_handler(event, context):
+              print("Received telemetry:", json.dumps(event))
+              device_id = event.get("device_id", "unknown")
+              record_time = event.get("time", event.get("timestamp", 0))
+              temp = float(event.get("temperature", 0))
+              hum = float(event.get("humidity", 0))
+              pressure = float(event.get("pressure", 0))
+              alerts = []
+              if temp > TEMP_THRESHOLD:
+                  alerts.append(f"Nhiệt độ cao: {temp}°C (> {TEMP_THRESHOLD}°C)")
+              if hum > HUMIDITY_THRESHOLD:
+                  alerts.append(f"Độ ẩm cao: {hum}% (> {HUMIDITY_THRESHOLD}%)")
+              if alerts:
+                  sns.publish(
+                      TopicArn=SNS_TOPIC_ARN,
+                      Subject=f"[CẢNH BÁO THỜI TIẾT] Trạm {device_id}",
+                      Message=f"Trạm: {device_id}\nTime: {record_time}\nTemp: {temp}°C | Hum: {hum}% | Pres: {pressure} hPa\n" + "\n".join(alerts),
+                  )
+                  print("SNS alert published:", alerts)
+                  return {"status": "ALERT_SENT", "alerts": alerts}
+              return {"status": "OK"}
+
+  ApiHandlerFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${StackPrefix}-api-handler'
+      Runtime: python3.12
+      Handler: index.lambda_handler
+      Role: !Ref LabRoleArn
+      Timeout: 10
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref TelemetryTable
+      Tags:
+        - Key: Project
+          Value: WeatherStation-IoT
+        - Key: Owner
+          Value: BaoAndDuong
+      Code:
+        ZipFile: |
+          import json, os
+          from decimal import Decimal
+          import boto3
+          from boto3.dynamodb.conditions import Key
+          dynamodb = boto3.resource("dynamodb")
+          table = dynamodb.Table(os.environ["TABLE_NAME"])
+          class DecimalEncoder(json.JSONEncoder):
+              def default(self, obj):
+                  if isinstance(obj, Decimal):
+                      return int(obj) if obj % 1 == 0 else float(obj)
+                  return super().default(obj)
+          def lambda_handler(event, context):
+              params = event.get("queryStringParameters") or {}
+              device_id = params.get("device_id", "weather-station-01")
+              limit = max(1, min(int(params.get("limit", 20)), 100))
+              resp = table.query(
+                  KeyConditionExpression=Key("device_id").eq(device_id),
+                  ScanIndexForward=False,
+                  Limit=limit,
+              )
+              items = resp.get("Items", [])
+              items.reverse()
+              return {
+                  "statusCode": 200,
+                  "headers": {"Content-Type": "application/json"},
+                  "body": json.dumps(items, cls=DecimalEncoder),
+              }
+
+  AlertLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AlertHandlerFunction}'
+      RetentionInDays: 7
+
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${ApiHandlerFunction}'
+      RetentionInDays: 7
+
+  # 6. Amazon API Gateway (HTTP API + Strict CORS + Throttling)
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub '${StackPrefix}-http-api'
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins:
+          - !Sub 'http://${DashboardBucket}.s3-website-${AWS::Region}.amazonaws.com'
+        AllowMethods:
+          - GET
+          - OPTIONS
+        AllowHeaders:
+          - content-type
+      Tags:
+        Project: WeatherStation-IoT
+        Owner: BaoAndDuong
+
+  ApiIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt ApiHandlerFunction.Arn
+      PayloadFormatVersion: '2.0'
+
+  ApiRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'GET /telemetry'
+      Target: !Sub 'integrations/${ApiIntegration}'
+
+  ApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: '$default'
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 10
+        ThrottlingBurstLimit: 20
+
+  ApiLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ApiHandlerFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/*/telemetry'
+
+  # 7. AWS IoT Rules Engine (Fan-out + Error Action)
+  IoTTelemetryRule:
+    Type: AWS::IoT::TopicRule
+    Properties:
+      RuleName: WeatherTelemetryRuleIaC
+      TopicRulePayload:
+        AwsIotSqlVersion: '2016-03-23'
+        Sql: "SELECT * FROM 'weather/iac/+/telemetry'"
+        RuleDisabled: false
+        Actions:
+          - DynamoDBv2:
+              RoleArn: !Ref LabRoleArn
+              PutItem:
+                TableName: !Ref TelemetryTable
+          - S3:
+              RoleArn: !Ref LabRoleArn
+              BucketName: !Ref DataLakeBucket
+              Key: 'raw/${parse_time("yyyy/MM/dd", timestamp())}/${device_id}_${time}.json'
+          - Lambda:
+              FunctionArn: !GetAtt AlertHandlerFunction.Arn
+        ErrorAction:
+          S3:
+            RoleArn: !Ref LabRoleArn
+            BucketName: !Ref DataLakeBucket
+            Key: 'errors/${timestamp()}.json'
+
+  IoTLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref AlertHandlerFunction
+      Action: lambda:InvokeFunction
+      Principal: iot.amazonaws.com
+      SourceArn: !GetAtt IoTTelemetryRule.Arn
+
+  # 8. Amazon CloudWatch Alarm (Lambda Errors -> SNS)
+  AlertLambdaErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${StackPrefix}-alert-error-alarm'
+      AlarmDescription: Trigger SNS when WeatherAlertHandler encounters errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref AlertHandlerFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertsTopic
+
+Outputs:
+  DynamoDBTableName:
+    Value: !Ref TelemetryTable
+  DataLakeBucketName:
+    Value: !Ref DataLakeBucket
+  DashboardWebsiteURL:
+    Value: !Sub 'http://${DashboardBucket}.s3-website-${AWS::Region}.amazonaws.com'
+  ApiEndpoint:
+    Value: !Sub 'https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/telemetry'
+  AlertsTopicArn:
+    Value: !Ref AlertsTopic

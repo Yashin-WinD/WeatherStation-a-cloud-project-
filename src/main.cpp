@@ -136,6 +136,22 @@ void printStatus() {
     Serial.println("========================");
 }
 
+void testWrongClientId() {
+    mqtt.disconnect();
+    bool ok = mqtt.connect("weather-station-99");
+    Serial.print("[NEG clientId] state = ");
+    Serial.println(mqtt.state());
+    Serial.println(ok ? "FAIL: ket noi duoc" : "PASS: bi tu choi");
+    if (ok) mqtt.disconnect();
+}
+void testWrongTopic() {
+    if (!mqtt.connected()) { Serial.println("Chua ket noi, thu lai sau"); return; }
+    mqtt.publish("weather/station-99/telemetry", "{\"test\":\"unauthorized\"}");
+    unsigned long t0 = millis();
+    while (mqtt.connected() && millis() - t0 < 5000) { mqtt.loop(); delay(10); }
+    Serial.println(mqtt.connected() ? "[NEG topic] FAIL: van ket noi"
+                                    : "[NEG topic] PASS: bi ngat ket noi");
+}
 void handleSerial() {
     while (Serial.available()) {
         char c = Serial.read();
@@ -145,6 +161,10 @@ void handleSerial() {
             case 'h': publishPayload(30.0, 90.0, 1008.6, "TEST-HUM>85");   break;
             case 'b': publishPayload(41.0, 95.0, 1008.6, "TEST-BOTH");     break;
             case 's': printStatus(); break;
+            case 'i': testWrongClientId(); break;
+            case 'x': testWrongTopic(); break;
+            case 'd': Serial.println("[TEST] Ngat MQTT"); mqtt.disconnect(); break;
+            case 'w': Serial.println("[TEST] Ngat WiFi"); WiFi.disconnect(); break;
             default: break;
         }
     }
@@ -171,7 +191,6 @@ void setup() {
     mqtt.setCallback(onMessage);
     mqtt.setBufferSize(1024);
     mqtt.setKeepAlive(60);
-
     connectMQTT();
     printStatus();
 }

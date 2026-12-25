@@ -8,7 +8,7 @@
 
 #define MQTT_PORT 8883
 
-#define MQTT_CLIENT_ID "ESP32_Station_01"
+#define MQTT_CLIENT_ID "weather-station-01"
 
 #define MQTT_TOPIC "weather/station-01/telemetry"
 

@@ -8,7 +8,7 @@ STT	Hạng mục công việc	Nội dung chi tiết & Đầu ra	Số giờ
 1	Tích hợp End-to-End (src/main.cpp, include/aws_config.h)	Đồng bộ hoàn chỉnh weather/station-01/telemetry, device_id: weather-station-01, trường time (Unix Epoch Number) và chạy luồng thật từ Wokwi (DHT22 + BMP180) → AWS IoT Core → DynamoDB/S3/SNS → Web Dashboard.	2.0h
 2	Bảo mật tầng IoT (mTLS X.509 & Least Privilege Policy)	Siết WeatherStation01Policy chỉ cấp quyền đúng client/weather-station-01 ; tách mẫu aws_cert.example.h và chặn tuyệt đối aws_cert.h trên .gitignore.	2.0h
 3	Kiểm thử bảo mật âm (Security Negative Testing)	Thực hiện test cố tình gửi sai Client ID, publish lên topic trái phép (weather/station-99/telemetry)  để chứng minh AWS IoT Core từ chối/ngắt kết nối ngay lập tức.	1.5h
-4	Kiểm thử độ ổn định & kịch bản vượt ngưỡng (Resilience & E2E)	Chạy Wokwi liên tục chu kỳ 5s, kiểm thử tự động reconnect khi rớt mạng/MQTT, kéo cảm biến DHT22 vượt ngưỡng (> 38°C, > 85%) đo độ trễ nhận email SNS và cập nhật biểu đồ Dashboard.	1.5h
+4	Kiểm thử độ ổn định & kịch bản vượt ngưỡng (Resilience & E2E)	Chạy Wokwi liên tục chu kỳ 10s, kiểm thử tự động reconnect khi rớt mạng/MQTT, kéo cảm biến DHT22 vượt ngưỡng (> 38°C, > 85%) đo độ trễ nhận email SNS và cập nhật biểu đồ Dashboard.	1.5h
 5	Thu thập Evidence & Hoàn thiện báo cáo Tuần 3	Chụp ảnh luồng End-to-End, kết quả Negative Test, Serial Monitor + CloudWatch IoT Metrics và tổng hợp bảng Pass/Fail phần Integration & Security.   1h
 
 
@@ -101,7 +101,7 @@ Anh minh chung sai topic
 
 
 
-### Test case 5 — Rớt WiFi/MQTT
+### Test case 4 — Rớt WiFi/MQTT
 
 
 #### Doan code test mat ket noi ( them 2 case de test)
@@ -120,7 +120,7 @@ b.Ngat wifi
 ![alt text](image-14.png)
 
 
-### Test case 6 — Nhiệt độ > 38°C
+### Test case 5 — Nhiệt độ > 38°C
 
 a.Anh email
 
@@ -136,7 +136,7 @@ b.Anh dashboard
 
 
 
-### Test case 7 — Độ ẩm > 85%
+### Test case 6 — Độ ẩm > 85%
 
 a.Anh email
 
@@ -148,5 +148,5 @@ b.Anh dashboard
 
 
 ## Nhận xét
+Các test case trong bảng đều đạt. Thiết bị sai Client ID hoặc publish sai topic bị AWS IoT Core từ chối/ngắt kết nối.Lambda chưa có cooldown nên có thể gửi email liên tục
 
-Cac chuc nang deu hoat dong on dinh

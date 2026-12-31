@@ -12,4 +12,6 @@
 
 #define MQTT_TOPIC "weather/station-01/telemetry"
 
+#define DEVICE_ID "weather-station-01"
+
 #endif

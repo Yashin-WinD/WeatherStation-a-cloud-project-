@@ -143,7 +143,7 @@ void publishSensorData() {
     // Tao JSON
     String payload = "{";
 
-    payload += "\"device_id\":\"ESP32_Station_01\",";
+    payload += "\"device_id\":\"weather-station-01\",";
     payload += "\"temperature\":";
     payload += String(temperature, 2) + ",";
     payload += "\"humidity\":";
@@ -152,9 +152,8 @@ void publishSensorData() {
     payload += String(pressureHpa, 2) + ",";
     payload += "\"bmp_temperature\":";
     payload += String(bmpTemperature, 2) + ",";
-    payload += "\"timestamp\":\"";
-    payload += getTimestamp();
-    payload += "\"";
+    payload += "\"time\":";
+    payload += String((long)time(nullptr));
 
     payload += "}";
 

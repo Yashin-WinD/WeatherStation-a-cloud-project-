@@ -1,5 +1,6 @@
 # AWS IoT Certificates & Private Keys
 certificate/
+include/aws_cert.h
 *.pem
 *.key
 *.crt

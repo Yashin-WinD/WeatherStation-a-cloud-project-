@@ -129,14 +129,3 @@ def lambda_handler(event, context):
 - Đưa có chọn lọc các file mã nguồn dùng chung (`.gitignore`, `include/aws_config.h`, `src/main.cpp`, `scripts/sample_telemetry.json`, `lambda/weather_alert_handler.py`) lên nhánh `main`, giữ sạch báo cáo cá nhân theo từng nhánh thành viên (`byBao`, `byDuong`) và đảm bảo không lộ khóa bí mật.
 
 ---
-
-## 5. Tổng hợp Workload Tuần 4 – Lê Trần Hoài Bão (`24110164`)
-
-| STT | Hạng mục công việc                                              | Nội dung chi tiết & Đầu ra                                                                                                                                                                              |    Số giờ    |
-| :-: | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------: |
-|  1  | **Dựng giả lập Wokwi & Đồng bộ Firmware**               | Fix cấu hình `Wokwi-GUEST`, đồng bộ `src/main.cpp` & `include/aws_config.h` với nhánh `byDuong`, ẩn `include/aws_cert.h` khỏi Git và build chạy thực tế trên PlatformIO + Wokwi.    |      1.5h      |
-|  2  | **Bổ sung bộ dữ liệu kiểm thử Dashboard**               | Xây dựng bộ dữ liệu mẫu 12 bản tin (`scripts/sample_telemetry.json`) và bơm dữ liệu thực từ Wokwi để trực quan hóa biểu đồ trên S3 Dashboard.                                        |      1.0h      |
-|  3  | **Tối ưu chi phí & Nâng cấp Alert Cooldown**             | Cập nhật `COOLDOWN_SECONDS = 300` trong `WeatherAlertHandler`, kiểm chứng `ALERT_SENT`/`COOLDOWN_SKIPPED`, tổng hợp 6 giải pháp tối ưu chi phí và đối chiếu ngân sách Learner Lab. |      1.5h      |
-|  4  | **Đối chiếu đồng bộ 2 tài khoản AWS & Quản lý Git** | Kiểm tra đồng bộ cấu hình AWS giữa Bão & Dương, đồng bộ mã nguồn dùng chung lên `main` và hoàn thiện báo cáo tiến độ Tuần 4.                                                    |      1.0h      |
-|  5  | **Tổng hợp & hoàn thiện Báo cáo đồ án (.docx)**      | Tổng hợp toàn bộ nội dung, mã nguồn và 34 hình ảnh minh chứng qua 4 tuần thành báo cáo chuẩn khung HCMUTE (`BaoCaoCuoiKy_WeatherStation_IoT_HCMUTE.docx`).                                |      3.0h      |
-|    | **Tổng cộng**                                               |                                                                                                                                                                                                             | **8.0h** |

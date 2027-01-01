@@ -109,7 +109,8 @@
 
 - **Amazon API Gateway – Siết CORS (`WeatherStationAPI` – `vvh9lsycv2`):** Thay đổi `Access-Control-Allow-Origin` từ `*` về duy nhất nguồn hợp lệ là S3 Static Website Dashboard (`http://weather-station-dashboard-duong.s3-website-us-east-1.amazonaws.com` hoặc `https://weather-station-dashboard-duong.s3.us-east-1.amazonaws.com`). Đồng thời gỡ các header `Access-Control-Allow-*` hardcode trong Lambda `WeatherApiHandler`, chỉ giữ lại `"Content-Type": "application/json"`.
 
-![alt text](image-32.png)
+![alt text](image-37.png)
+
 
 - **Amazon API Gateway – Bật Throttling (`$default` stage):** Đã cấu hình *Default route throttling* với **Rate limit: `10` requests/second** và **Burst limit: `20` requests** để chống spam request làm phát sinh chi phí DynamoDB/Lambda.
 
